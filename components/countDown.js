@@ -1,50 +1,24 @@
-import { StyleSheet, Text, View } from 'react-native'
-import { useState, useEffect } from 'react'
+import React, { useEffect, useState } from "react";
+import { AppState, Text, View } from "react-native";
+import { remainingSeconds, formatRemaining } from "../utils/quizLogic";
 
-const CountDown = ({timers}) => {
-
-   const [timer, setTimer] = useState(timers)
-     const [clock, setClock] = useState('')
-     const [countDown, setCountDown] = useState('')
-
-
-useEffect(()=>{
-    let todaySec = Date.parse(new Date())/1000
-    let timerSec=timer/1000
-  //  console.log(today)
-     let timeout = setTimeout(()=>{
-       timerSec > 0  && setTimer(timer-1);
-      // setClock( new Date(timer).toLocaleString())
-        // console.log(timer)
-        let countDown=timerSec-todaySec
-        let day = Math.floor(countDown/86400)
-        let hr= Math.floor(countDown%86400/3600)
-        let min = Math.floor(countDown%3600/60)
-        let sec = Math.floor(countDown%3600%60)
-        
-       // console.log(countDown)
-       setClock( new Date(timer).toLocaleString())
-       setCountDown( `${day<0 ? 0 : day}day  : ${hr<0 ? 0 : hr}hr : ${min>0 ? min : 0}min : ${sec>0 ? sec : 0}s`)
-      
-      timer === 0 && alert('Time up') 
-      },1000) 
-    
-      return ()=> clearTimeout(timeout)
-   
-  }
-  ,[timer
-  ])
-
-
-
+export default function CountDown({ timers }) {
+  const deadline = Number(timers);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    tick();
+    const interval = setInterval(tick, 1000);
+    const subscription = AppState.addEventListener("change", state => {
+      if (state === "active") tick();
+    });
+    return () => { clearInterval(interval); subscription.remove(); };
+  }, [deadline]);
+  const valid = Number.isFinite(deadline) && deadline > 0;
   return (
-    <View>
-      <Text>Schedule: {clock} {"\n"} Countdown: {countDown}</Text>
-
+    <View accessible accessibilityLabel={valid ? "Scheduled quiz countdown" : "Schedule unavailable"}>
+      <Text>Schedule: {valid ? new Date(deadline).toLocaleString() : "Unavailable"}</Text>
+      {valid && <Text>Countdown: {formatRemaining(remainingSeconds(deadline, now), true)}</Text>}
     </View>
-  )
+  );
 }
-
-export default CountDown
-
-const styles = StyleSheet.create({})

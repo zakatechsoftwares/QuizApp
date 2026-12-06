@@ -26,8 +26,7 @@ const StackProfilePage = ({ navigation }) => {
   // console.log("dateJoined " + dbUserDateJoined);
 
   return (
-    <Stack.Navigator //initialRouteName='Profile'
-    >
+    <Stack.Navigator initialRouteName={userCurrentGroupCadre ? "Profile" : "User Mode"}>
       {dbUserDateJoined &&
         userCurrentGroupCadre && ( //paymentStatus &&
           <Stack.Screen

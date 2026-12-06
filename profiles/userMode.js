@@ -27,7 +27,8 @@ import {
 
 const UserMode = () => {
   const dispatch = useDispatch();
-  let dbUser = JSON.parse(useSelector((state) => state.user).DbUser);
+  const rawUser = useSelector((state) => state.user.DbUser);
+  const dbUser = JSON.parse(rawUser);
 
   let userId = useSelector((state) => state.user).userId;
   let openGroupList = useSelector((state) => state.user).openGroupList;
@@ -39,8 +40,8 @@ const UserMode = () => {
   let [groupMembership, setGroupMembership] = useState([]);
 
   useEffect(() => {
-    setGroupMembership(dbUser?.groupMembership);
-  }, [runAppUseEffect]);
+    setGroupMembership(dbUser?.groupMembership || []);
+  }, [rawUser]);
 
   const exitGroup = async (groupToExit) => {
     let groupToExitId = groupToExit.substring(0, groupToExit.indexOf("-"));

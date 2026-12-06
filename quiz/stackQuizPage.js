@@ -12,7 +12,7 @@ const StackQuizPage = ({ navigation }) => {
   let currentGroupCadre = useSelector((state) => state.user).currentGroupCadre;
 
   return (
-    <Stack.Navigator initialRouteName="Quiz Bank">
+    <Stack.Navigator initialRouteName={currentGroupCadre === "Candidate" || currentGroupCadre === "Examiner" ? "All Attempts" : "Quiz Bank"}>
       {currentGroupCadre === "Candidate" ||
         currentGroupCadre === "Examiner" || (
           <Stack.Screen name="Quiz Bank" component={QuizBank} />

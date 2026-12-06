@@ -1,385 +1,89 @@
-import {
-  Button,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-  Pressable,
-  Alert,
-  ActivityIndicator,
-  ImageBackground,
-} from "react-native";
-import { useState, useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import auth from "@react-native-firebase/auth";
+import { GoogleSignin, GoogleSigninButton } from "@react-native-google-signin/google-signin";
+import { AppleButton, appleAuth } from "@invertase/react-native-apple-authentication";
 import Register from "./register";
 
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import auth from "@react-native-firebase/auth";
-import {
-  GoogleSignin,
-  GoogleSigninButton,
-} from "@react-native-google-signin/google-signin";
-import { useDispatch, useSelector } from "react-redux";
-import {
-  setEmailVerified,
-  fetchUser,
-  setUserEmail,
-  setUserId,
-  setLoading,
-  setDbUser,
-  setPaymentStatus,
-  setDbUserFirstName,
-  setDbUserLastName,
-  setDbUserMiddleName,
-  setDbUserDateJoined,
-  setDbUserExempted,
-  setRunAppUseEffect,
-  setShowAdvert,
-} from "./redux/userSlice";
-import firestore from "@react-native-firebase/firestore";
-import {
-  AppleButton,
-  appleAuth,
-} from "@invertase/react-native-apple-authentication";
-import { Platform } from "react-native";
-import * as AppleAuthentication from "expo-apple-authentication";
-
-const SigninPage = ({ navigation }) => {
-  let dispatch = useDispatch();
-
+export default function SignInPage() {
   const [email, setEmail] = useState("");
-  const [email1, setEmail1] = useState("");
   const [password, setPassword] = useState("");
-  const [initializing, setInitializing] = useState(true);
-  const [show, setShow] = useState(false);
-  const runAppUseEffect = useSelector((state) => state.user).runAppUseEffect;
-
-  async function onAppleButtonPress() {
-    // Start the sign-in request
-    const appleAuthRequestResponse = await appleAuth.performRequest({
-      requestedOperation: appleAuth.Operation.LOGIN,
-      requestedScopes: [appleAuth.Scope.EMAIL, appleAuth.Scope.FULL_NAME],
-    });
-
-    // Ensure Apple returned a user identityToken
-    if (!appleAuthRequestResponse.identityToken) {
-      throw new Error("Apple Sign-In failed - no identify token returned");
-    }
-
-    // Create a Firebase credential from the response
-    const { identityToken, nonce } = appleAuthRequestResponse;
-    const appleCredential = auth.AppleAuthProvider.credential(
-      identityToken,
-      nonce
-    );
-
-    // Sign the user in with the credential
-    return auth().signInWithCredential(appleCredential);
-  }
-
-  const FindOrRegisterDbUser = (credentials) => {
-    (async () => {
-      try {
-        firestore()
-          .collection("users")
-          .doc(credentials.user.uid)
-          .get()
-          .then((userDoc) => {
-            if (userDoc.exists) {
-              const user = userDoc.data();
-              let paid = false;
-
-              let data1 =
-                user && Array.isArray(user.payments) && user.payments.length > 0
-                  ? user?.payments[user?.payments?.length - 1]?.nextDueDate >
-                    Date.now()
-                  : false;
-
-              let data2 = user?.exempted ?? false;
-              let data3 =
-                user !== undefined && user?.dateJoined !== undefined
-                  ? Date.now() - user?.dateJoined ?? Date.now() < 7 * 86400000
-                  : false;
-
-              paid = data2 || data1 || data3 ? true : false;
-
-              // dispatch(setLoading(false));
-              // dispatch(setEmailVerified(credentials.user.emailVerified));
-              // //dispatch(fetchUser(credentials.uid));
-              // dispatch(setUserEmail(credentials.user.email));
-              // dispatch(setDbUser(JSON.stringify(user)));
-              // dispatch(setDbUserFirstName(user.firstName));
-              // dispatch(setDbUserLastName(user.lastName));
-              // dispatch(setDbUserMiddleName(user.middleNameName));
-              // setInitializing(false);
-              // dispatch(setUserId(credentials.user.uid));
-              // dispatch(setPaymentStatus(paid));
-              // dispatch(setDbUserDateJoined(user.dateJoined));
-              // dispatch(setDbUserExempted(user.exempted));
-              dispatch(setRunAppUseEffect(!runAppUseEffect));
-            } else {
-              try {
-                firestore()
-                  .collection("users")
-                  .doc(credentials.user.uid)
-                  .set({
-                    userId: credentials.user.uid,
-                    firstName: credentials.user.displayName,
-                    email: credentials.user.email,
-                    exempted: false,
-                    dateJoined: Date.now(),
-                    groupMembership: [],
-                    payments: [],
-                  })
-                  .then((arg) => {
-                    dispatch(setRunAppUseEffect(!runAppUseEffect));
-                    // dispatch(setShowAdvert(true));
-                    // dispatch(setLoading(false));
-                    // dispatch(setDbUser(JSON.stringify(credentials.user)));
-                    // dispatch(setDbUserFirstName(credentials.user.displayName));
-
-                    // dispatch(setPaymentStatus(false));
-                    // dispatch(setDbUserDateJoined(Date.now()));
-                    // dispatch(setDbUserExempted(false));
-                  });
-              } catch (e) {
-                Alert.alert(e.message);
-              }
-            }
-          })
-          .catch((err) => {
-            dispatch(setLoading(false));
-            "dbUser could not be found" + err.message;
-          });
-
-        // let data = JSON.stringify({ user, paid });
-
-        // return data;
-      } catch (error) {
-        // Alert.alert("Error fetching user:", error);
-        throw error?.message;
-        dispatch(setLoading(false));
-      }
-    })();
-  };
-
-  async function onGoogleButtonPress() {
-    dispatch(setLoading(true));
-    // Check if your device supports Google Play
-    await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
-    setInitializing(true);
-    // Get the users ID token
-    const { idToken } = await GoogleSignin.signIn();
-
-    // Create a Google credential with the token
-    const googleCredential = auth.GoogleAuthProvider.credential(idToken);
-
-    setInitializing(true);
-
-    // Sign-in the user with the credential
-    return auth().signInWithCredential(googleCredential);
-  }
-
-  const passwordReset = () => {
-    if (email) {
-      auth()
-        .sendPasswordResetEmail(email)
-        .then(Alert.alert("Password reset email sent to your mail"))
-        .catch((err) => console.log(err));
-    } else {
-      Alert.alert("Enter your email");
-    }
-  };
-
-  const Login = async () => {
-    if (email && password) {
-      dispatch(setLoading(true));
-      auth()
-        .signInWithEmailAndPassword(email, password)
-        .then((credentials) => {
-          FindOrRegisterDbUser(credentials);
-        })
-        .catch((error) => {
-          dispatch(setLoading(false));
-          Alert.alert("Error!", error.message);
-          if (error.code === "auth/user-not-found") {
-            Alert.alert("You are not registered");
-          }
-          if (
-            error.code === "auth/invalid-email" ||
-            error.code === "auth/wrong-password"
-          ) {
-            Alert.alert("Enter a valid email and password");
-          }
-          if (error.code === "auth/too-many-requests") {
-            Alert.alert(
-              "it seems you have not verified your account:Click on link sent to your email to verify your email"
-            );
-          }
-          if (error.code === "firestore/permission-denied") {
-            Alert.alert(
-              "The caller does not have permission to execute the specified operation"
-            );
-          }
-        });
-    } else {
-      Alert.alert("Enter a valid email and password");
-      dispatch(setLoading(false));
-    }
-  };
-
-  // Handle user state changes
-  // function onAuthStateChange(user) {
-  //   // setUser(user);
-
-  //   if (initializing) setInitializing(false);
-  // }
-
+  const [showRegister, setShowRegister] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
   useEffect(() => {
-    GoogleSignin.configure({
-      webClientId:
-        "505311216624-aa9fn3b0830tub61h4iort30qqr8pib6.apps.googleusercontent.com",
-      offlineAccess: true,
-    });
-    setInitializing(false);
-    dispatch(setLoading(false));
+    GoogleSignin.configure({ webClientId: "505311216624-aa9fn3b0830tub61h4iort30qqr8pib6.apps.googleusercontent.com", offlineAccess: true });
   }, []);
-
+  async function run(action) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    try { await action(); }
+    catch (error) { Alert.alert("Unable to continue", error.message || "Please try again."); }
+    finally { inFlight.current = false; setBusy(false); }
+  }
+  async function login() {
+    if (!email.trim() || !password) { Alert.alert("Enter your email and password"); return; }
+    const result = await auth().signInWithEmailAndPassword(email.trim(), password);
+    if (!result.user.emailVerified) {
+      await auth().signOut();
+      Alert.alert("Verify your email", "Open the verification email, then sign in again.");
+    }
+  }
+  async function resetPassword() {
+    if (!email.trim()) { Alert.alert("Enter your email address"); return; }
+    await auth().sendPasswordResetEmail(email.trim());
+    Alert.alert("Check your email", "If an account exists, follow the password reset instructions.");
+  }
+  async function googleLogin() {
+    await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+    const { idToken } = await GoogleSignin.signIn();
+    if (!idToken) throw new Error("Google sign-in did not return a token.");
+    await auth().signInWithCredential(auth.GoogleAuthProvider.credential(idToken));
+  }
+  async function appleLogin() {
+    const result = await appleAuth.performRequest({ requestedOperation: appleAuth.Operation.LOGIN, requestedScopes: [appleAuth.Scope.FULL_NAME, appleAuth.Scope.EMAIL] });
+    if (!result.identityToken) throw new Error("Apple sign-in did not return a token.");
+    await auth().signInWithCredential(auth.AppleAuthProvider.credential(result.identityToken, result.nonce));
+  }
   return (
-    <View style={styles.container}>
-      {initializing && <ActivityIndicator />}
-      {show || initializing || (
-        <View style={{ justifyContent: "space-between" }}>
-          <Text style={{ textAlign: "center" }}> SIGN IN</Text>
-          <TextInput
-            name="email"
-            value={email}
-            onChangeText={(text) => {
-              setEmail(text);
-            }}
-            style={styles.input}
-            placeholder="Enter Email"
-          />
-          <TextInput
-            name="password"
-            value={password}
-            onChangeText={(text) => {
-              setPassword(text);
-            }}
-            placeholder="Enter Password"
-            style={styles.input}
-            secureTextEntry
-          />
-
-          <TouchableOpacity
-            activeOpacity={0.2}
-            onPress={Login}
-            style={styles.button}
-          >
-            <Text style={styles.text}>Log in</Text>
-            {/* <FontAwesome name="send" size={24} color="black"  style={styles.floatingButtonStyle} /> */}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.2}
-            onPress={passwordReset}
-            style={styles.button}
-          >
-            <Text style={styles.text}>Forgot Password</Text>
-            {/* <FontAwesome name="send" size={24} color="black"  style={styles.floatingButtonStyle} /> */}
-          </TouchableOpacity>
-
-          <GoogleSigninButton
-            style={{ width: 200, height: 48 }}
-            size={GoogleSigninButton.Size.Wide}
-            color={GoogleSigninButton.Color.Dark}
-            onPress={() => {
-              onGoogleButtonPress()
-                .then((credentials) => {
-                  FindOrRegisterDbUser(credentials);
-                })
-                .catch((error) => {
-                  setInitializing(false);
-                  // Alert.alert("An error occured" + error.message);
-                  dispatch(setLoading(false));
-                });
-            }}
-            // disabled={initializing}
-          />
-          {Platform.OS === "ios" && (
-            <AppleButton
-              buttonStyle={AppleButton.Style.BLACK}
-              buttonType={AppleButton.Type.SIGN_IN}
-              style={{
-                width: 200, // You must specify a width
-                height: 48, // You must specify a height
-              }}
-              onPress={() => {
-                onAppleButtonPress()
-                  .then((credentials) => {
-                    FindOrRegisterDbUser(credentials);
-                  })
-                  .catch((error) => {
-                    setInitializing(false);
-                    //  Alert.alert("An error occured" + error.message);
-                    dispatch(setLoading(false));
-                  });
-              }}
-            />
-          )}
-          {show || (
-            <Pressable style={styles.button} onPress={() => setShow(true)}>
-              <Text style={styles.text}>Register if New User</Text>
-            </Pressable>
-          )}
+    <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+        <View style={styles.card}>
+          <Text style={styles.brand}>QuizAp</Text>
+          <Text style={styles.title}>{showRegister ? "Create your account" : "Welcome back"}</Text>
+          <Text style={styles.subtitle}>Prepare, practise and assess with confidence.</Text>
+          {showRegister ? <Register /> : <>
+            <Text style={styles.label}>Email address</Text>
+            <TextInput accessibilityLabel="Email address" style={styles.input} value={email} onChangeText={setEmail} editable={!busy} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" placeholder="you@example.com" placeholderTextColor="#64748B" />
+            <Text style={styles.label}>Password</Text>
+            <TextInput accessibilityLabel="Password" style={styles.input} value={password} onChangeText={setPassword} editable={!busy} secureTextEntry autoComplete="current-password" placeholder="Your password" placeholderTextColor="#64748B" />
+            <TouchableOpacity accessibilityRole="button" disabled={busy} style={[styles.primary, busy && { opacity: 0.6 }]} onPress={() => run(login)}>
+              {busy ? <ActivityIndicator color="#FFF" /> : <Text style={styles.primaryText}>Sign in</Text>}
+            </TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => run(resetPassword)}><Text style={styles.link}>Forgot password?</Text></TouchableOpacity>
+            <Text style={styles.divider}>or continue with</Text>
+            <GoogleSigninButton disabled={busy} style={styles.social} size={GoogleSigninButton.Size.Wide} color={GoogleSigninButton.Color.Dark} onPress={() => run(googleLogin)} />
+            {Platform.OS === "ios" && appleAuth.isSupported && <AppleButton buttonStyle={AppleButton.Style.BLACK} buttonType={AppleButton.Type.SIGN_IN} style={styles.social} onPress={() => run(appleLogin)} />}
+          </>}
+          <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => setShowRegister(!showRegister)}><Text style={styles.link}>{showRegister ? "Already registered? Sign in" : "New to QuizAp? Create an account"}</Text></TouchableOpacity>
         </View>
-      )}
-      <View>
-        {show && <Register />}
-        {show && (
-          <Pressable style={styles.button} onPress={() => setShow(false)}>
-            <Text style={styles.text}>Have account?; Sign in</Text>
-          </Pressable>
-        )}
-      </View>
-    </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
-};
-
-export default SigninPage;
-
+}
 const styles = StyleSheet.create({
-  input: {
-    borderBottomWidth: 2,
-    width: 200,
-    margin: 4,
-    paddingHorizontal: 5,
-    fontSize: 16,
-    height: 48,
-  },
-  container: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    opacity: 1,
-  },
-  button: {
-    margin: 4,
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 5,
-    paddingHorizontal: 5,
-    borderRadius: 4,
-    elevation: 3,
-    backgroundColor: "blue",
-    width: 200,
-    height: 48,
-  },
-  text: {
-    fontSize: 16,
-    lineHeight: 21,
-    fontWeight: "bold",
-    letterSpacing: 0.25,
-    color: "white",
-  },
+  page: { flex: 1, backgroundColor: "#F3F6FA" },
+  content: { flexGrow: 1, justifyContent: "center", padding: 24 },
+  card: { backgroundColor: "#FFF", borderRadius: 24, padding: 24, width: "100%", maxWidth: 460, alignSelf: "center", borderWidth: 1, borderColor: "#DCE5EF" },
+  brand: { color: "#165D9C", fontWeight: "800", fontSize: 27, marginBottom: 24 },
+  title: { color: "#10243A", fontSize: 28, fontWeight: "700" },
+  subtitle: { color: "#526579", marginTop: 8, marginBottom: 24, lineHeight: 21 },
+  label: { color: "#10243A", fontWeight: "600", marginBottom: 6 },
+  input: { borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 10, padding: 12, minHeight: 50, marginBottom: 16, fontSize: 16, color: "#10243A" },
+  primary: { backgroundColor: "#165D9C", minHeight: 50, alignItems: "center", justifyContent: "center", borderRadius: 10 },
+  primaryText: { color: "#FFF", fontWeight: "700", fontSize: 16 },
+  link: { color: "#165D9C", textAlign: "center", paddingVertical: 15, fontWeight: "600" },
+  divider: { textAlign: "center", color: "#526579", marginVertical: 8 },
+  social: { width: 220, height: 48, alignSelf: "center", marginVertical: 5 },
 });
