@@ -70,11 +70,11 @@ const Register = (prop) => {
       await auth()
         .createUserWithEmailAndPassword(email, password)
         .then((credentials) => {
-          credentials.user.sendEmailVerification();
+          return credentials.user.sendEmailVerification();
         })
 
-        .then(() => {
-          LogOut();
+        .then(async () => {
+          await LogOut();
           Alert.alert(
             `To sign in, Verify by clicking the link sent to ${email}`
           );

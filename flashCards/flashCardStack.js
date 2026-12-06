@@ -10,7 +10,7 @@ const Stack = createNativeStackNavigator();
 
 const FlashCardStack = () => {
   return (
-    <Stack.Navigator initialRouteName="Question Bank">
+    <Stack.Navigator initialRouteName="FlashcardGroups">
       {/* <Stack.Screen name='Profile' component={Profile} /> */}
       <Stack.Screen name="CreateFlashcards" component={AddCardPage} />
       <Stack.Screen name="FlashcardGroups" component={CardGroupsPage} />

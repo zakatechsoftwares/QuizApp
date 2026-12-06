@@ -17,3 +17,9 @@ web-build/
 .metro-health-check*
 #pc-api-6162860301018426194-910-97f2db279f64.json
 #google-services.json
+
+# Never commit service-account credentials or local environment files
+playstoresubmitquizap.json
+.env
+.env.*
+!.env.example

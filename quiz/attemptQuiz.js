@@ -7,6 +7,7 @@ import {
   Image,
 } from "react-native";
 import React, { useEffect, useState, useRef, useCallback } from "react";
+import { remainingSeconds, formatRemaining, shuffleQuestions, percentage } from "../utils/quizLogic";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { Text, RadioButton } from "react-native-paper";
@@ -35,7 +36,6 @@ const AttemptQuiz = ({ navigation, route }) => {
   const { quizId, quizName } = route?.params;
 
   let dbUser = JSON.parse(useSelector((state) => state.user).DbUser);
-  const [quizIds, setQuizIds] = useState(quizIds);
   const [quixId, setQuixId] = useState("");
   const [quixName, setQuixName] = useState("");
   const [quiz, setQuiz] = useState([]);
@@ -47,6 +47,12 @@ const AttemptQuiz = ({ navigation, route }) => {
   const [second, setSecond] = useState(0);
   const [timer, setTimer] = useState(1);
   const [clock, setClock] = useState("");
+  const deadlineRef = useRef(null);
+  const submittingRef = useRef(false);
+  const submittedRef = useRef(false);
+  const timeoutHandledRef = useRef(false);
+  const attemptIdRef = useRef(null);
+  const assessRef = useRef(null);
   const isMounted = useRef(false);
   const [questionCoordinate, setQuestionCoordinate] = useState([]);
   const [ref, setRef] = useState(null);
@@ -114,6 +120,8 @@ const AttemptQuiz = ({ navigation, route }) => {
   );
 
   const assess = async () => {
+    if (submittingRef.current || submittedRef.current || !startTime || !Array.isArray(quiz.quizQuestions) || !dbUser?.userId) return;
+    submittingRef.current = true;
     let correctSba = attemptedSba.filter((res) => res.is_correct === "True");
     correctSba = correctSba.length;
     let negSba = attemptedSba.length - correctSba;
@@ -140,13 +148,12 @@ const AttemptQuiz = ({ navigation, route }) => {
     negMcq = negMcq * negFacMc;
     let mcqScore = correctMcq - negMcq;
     let totalScore = mcqScore + sbaScore;
-    let scoreTotal = totalScore / totalQuestions;
-    scoreTotal = scoreTotal * 100;
+    const scoreTotal = percentage(totalScore, totalQuestions);
 
     const attemptedQuiz = {
       dateCreated: new Date(),
       //quizId: Math.random().toString(36).substring(2, 12),
-      attemptedQuizId: Math.random().toString(36).substring(2, 12),
+      attemptedQuizId: attemptIdRef.current || (attemptIdRef.current = firestore().collection("users").doc().id),
       quizName: quizName,
       quizId: quizId,
       candidate: dbUser.email,
@@ -160,8 +167,8 @@ const AttemptQuiz = ({ navigation, route }) => {
       correctMCQ: correctMcq,
       totalMCQ: totalMcq,
       negFacMCQ: quiz.negFacMc || 0,
-      score: scoreTotal || 0 + "%",
-      remainingTime: timer,
+      score: scoreTotal,
+      remainingTime: remainingSeconds(deadlineRef.current),
     };
 
     const notAttemptedQuiz = {
@@ -188,31 +195,31 @@ const AttemptQuiz = ({ navigation, route }) => {
 
     const docRef = firestore().collection("users").doc(quizGroupName);
 
-    // docRef.get().(
-    //   data=>{
-    //     let attempted= data.data().attemptedQuiz
-    //     attempted= attempted.filter(ele=>ele.)
-    //   }
-    // )
-
-    docRef
-      .update({
-        [`${quizGroupNameRaw}.attemptedQuiz`]:
-          firestore.FieldValue.arrayRemove(notAttemptedQuiz),
-      })
-      .then(
-        docRef.update({
-          [`${quizGroupNameRaw}.attemptedQuiz`]:
-            firestore.FieldValue.arrayUnion(attemptedQuiz),
-        })
-      )
-      .then(navigation.navigate("ProfileStack", { screen: "Profile" }))
-      .catch((e) => Alert.alert(e.message));
-
-    // Updates.reloadAsync()
+    try {
+      await firestore().runTransaction(async transaction => {
+        const snapshot = await transaction.get(docRef);
+        const group = snapshot.data()?.[quizGroupNameRaw];
+        if (!group) throw new Error("Quiz group not found.");
+        const attempts = Array.isArray(group.attemptedQuiz) ? group.attemptedQuiz : [];
+        if (attempts.some(item => item.attemptedQuizId === attemptedQuiz.attemptedQuizId)) return;
+        const updated = attempts.filter(item => !(item.quizId === quizId && item.candidateId === dbUser.userId && !item.attemptedQuizId));
+        transaction.update(docRef, { [`${quizGroupNameRaw}.attemptedQuiz`]: [...updated, attemptedQuiz] });
+      });
+      submittedRef.current = true;
+      setStartTime(false);
+      navigation.navigate("ProfileStack", { screen: "Profile" });
+    } catch (error) {
+      setValidateResponse(false);
+      Alert.alert("Submission not saved", "Your answers remain on this screen. Please retry submission. " + error.message);
+    } finally {
+      submittingRef.current = false;
+    }
   };
 
+  assessRef.current = assess;
+
   const onSubmit = () => {
+    if (!startTime || submittingRef.current || submittedRef.current) return;
     const validButtons = [
       { text: "Don't Submit", style: "cancel", onPress: () => {} },
       {
@@ -234,64 +241,27 @@ const AttemptQuiz = ({ navigation, route }) => {
     );
   };
 
-  const timeUp = () => {
-    alert("Time up");
-    assess();
-    navigation.navigate("ProfileStack", { screen: "Profile" });
-  };
-
-  // setTimeout(() => {
-  //    alert('Time up');
-  //   assess() ;
-  //   navigation.navigate('ProfileStack', {screen: 'Profile'})
-  // }, timer);
-
   useEffect(() => {
-    if (startTime === true) {
-      let timeout = setTimeout(() => {
-        timer > 0 && setTimer(timer - 1);
-        let hr = Math.floor(timer / 3600);
-        let min = Math.floor((timer % 3600) / 60);
-        let sec = Math.floor((timer % 3600) % 60);
-        setClock(
-          `${hr < 0 ? 0 : hr}hr : ${min > 0 ? min : 0}min : ${
-            sec > 0 ? sec : 0
-          }s`
-        );
-        if (timer === 0) {
-          timeUp();
-        }
-      }, 1000);
-
-      return () => clearTimeout(timeout);
-    }
-  }, [timer, startTime]);
-
-  const shuffleArray = (array) => {
-    for (let i = array.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const temp = array[i];
-      array[i] = array[j];
-      array[j] = temp;
-      break;
-    }
-    return array;
-  };
-
-  useEffect(() => {
-    const CallBackAndroid = (e) => {
-      // Prevent default behavior of leaving the screen
-      e.preventDefault();
-      // assess();
-      onSubmit();
+    if (!startTime) return;
+    const tick = () => {
+      const seconds = remainingSeconds(deadlineRef.current);
+      setTimer(seconds);
+      setClock(formatRemaining(seconds));
+      if (seconds === 0 && !timeoutHandledRef.current) {
+        timeoutHandledRef.current = true;
+        assessRef.current?.();
+      }
     };
+    tick();
+    const interval = setInterval(tick, 1000);
+    return () => clearInterval(interval);
+  }, [startTime]);
 
-    // if(Platform.OS === 'android'){
-    navigation.addListener("beforeRemove", CallBackAndroid);
-    //}
-
-    //  if(Platform.OS === 'ios'){BackHandler.addEventListener('hardwareBackPress', CallBack )}
-  }, [navigation]);
+  useEffect(() => navigation.addListener("beforeRemove", event => {
+    if (submittedRef.current || !startTime) return;
+    event.preventDefault();
+    if (!submittingRef.current) onSubmit();
+  }), [navigation, startTime, response, quiz]);
 
   useFocusEffect(
     useCallback(() => {
@@ -300,14 +270,10 @@ const AttemptQuiz = ({ navigation, route }) => {
         .doc(quizGroupName)
         .get()
         .then((data) => {
-          const quix = data.data()[quizGroupNameRaw].quizBank;
-
-          // const quiz = JSON.parse(quix[0])
-          let quex = quix.filter(
-            (element) => JSON.parse(element).quizId === quizId
-          );
-          quex = JSON.parse(quex);
-          //   randomize(quex)
+          const bank = data.data()?.[quizGroupNameRaw]?.quizBank;
+          if (!Array.isArray(bank)) throw new Error("Quiz bank unavailable.");
+          const quex = bank.map(item => typeof item === "string" ? JSON.parse(item) : item).find(item => item?.quizId === quizId);
+          if (!quex || !Array.isArray(quex.quizQuestions) || quex.quizQuestions.length === 0) throw new Error("Quiz not found or contains no questions.");
 
           let hr = isNaN(quex.timeAllowedHr) ? 0 : Number(quex.timeAllowedHr);
           let min = isNaN(quex.timeAllowedMin)
@@ -315,15 +281,16 @@ const AttemptQuiz = ({ navigation, route }) => {
             : Number(quex.timeAllowedMin);
           let timers = hr * 60 * 60 + min * 60;
 
+          if (!Number.isFinite(timers) || timers <= 0) throw new Error("Invalid exam duration.");
           setTimer(timers);
+          setClock(formatRemaining(timers));
           setResponse([]);
-          setQuiz(shuffleArray(quex));
+          setQuiz({ ...quex, quizQuestions: shuffleQuestions(quex.quizQuestions) });
           setMinute(quex.timeAllowedMin);
           setHour(quex.timeAllowedHr);
           setValidateResponse(false);
 
-          AsyncStorage.setItem("quixId", shuffleArray(quex).quizId);
-          AsyncStorage.setItem("quixName", shuffleArray(quex).quizName);
+          AsyncStorage.multiSet([["quixId", String(quex.quizId)], ["quixName", String(quex.quizName || "")]]).catch(() => {});
 
           const validButtons = [
             {
@@ -332,6 +299,8 @@ const AttemptQuiz = ({ navigation, route }) => {
               // If the user confirmed, then we dispatch the action we blocked earlier
               // This will continue the action that had triggered the removal of the screen
               onPress: () => {
+                deadlineRef.current = Date.now() + timers * 1000;
+                timeoutHandledRef.current = false;
                 setStartTime(true);
               },
             },
@@ -345,11 +314,12 @@ const AttemptQuiz = ({ navigation, route }) => {
               onPress: buttonText.onPress,
             }))
           );
-        });
-    }, [route.params.quizId])
+        }).catch(error => Alert.alert("Unable to load quiz", error.message));
+    }, [quizId, quizGroupName, quizGroupNameRaw])
   );
 
   const handleScroll = () => {
+    if (!ref || !Array.isArray(quiz.quizQuestions)) return;
     for (let i = scrollIndex; i < quiz.quizQuestions.length; i++) {
       let element = quiz.quizQuestions[i];
 
@@ -574,7 +544,7 @@ const AttemptQuiz = ({ navigation, route }) => {
                               <View key={answerId}>
                                 <RadioButton.Group
                                   onValueChange={(newValue) => {
-                                    if (validateResponse === false) {
+                                    if (startTime && !submittingRef.current && !submittedRef.current && remainingSeconds(deadlineRef.current) > 0 && validateResponse === false) {
                                       response.some(
                                         (element) =>
                                           element.answerId === answerId &&
@@ -694,7 +664,7 @@ const AttemptQuiz = ({ navigation, route }) => {
                                   <RadioButton.Group
                                     onValueChange={
                                       (newValue) => {
-                                        if (validateResponse === false) {
+                                        if (startTime && !submittingRef.current && !submittedRef.current && remainingSeconds(deadlineRef.current) > 0 && validateResponse === false) {
                                           if (
                                             response.some(
                                               (element) =>
